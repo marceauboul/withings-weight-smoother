@@ -190,6 +190,10 @@
               <button data-range="90">3M</button>
               <button data-range="180">6M</button>
               <button data-range="365" class="active">1Y</button>
+              <button data-range="730">2Y</button>
+              <button data-range="1095">3Y</button>
+              <button data-range="1825">5Y</button>
+              <button data-range="3650">10Y</button>
               <button data-range="all">All</button>
             </div>
           </div>
@@ -238,10 +242,12 @@
       { key:"visceral_fat",  label:"Visceral Fat",     kind:"idx",  dec:0, win:30, better:"down" },
     ];
     const DERIVED = { key:"derived_lean", label:"Derived Lean", kind:"mass", dec:1, win:14, better:"up" };
+    const COMPOSITION = "__composition__";   // stacked fat/muscle/lean view
 
     let RECORDS = [];   // raw records straight from the scale
     let VIEW = [];      // records after any Navy calibration is applied
     let chart = null;
+    let chartKind = null;   // "single" | "composition" — recreate when it changes
     const state = { window: 7, mode: "centered", unit: "lb", metric: "weight", goalKg: null, range: "365" };
 
     // ---- helpers -------------------------------------------------------
@@ -491,6 +497,7 @@
 
     // ---- chart ---------------------------------------------------------
     function renderChart() {
+      if (state.metric === COMPOSITION) return renderCompositionChart();
       const m = metricDef(state.metric);
       const full = seriesFor(state.metric);
       if (!full.length) return;
@@ -538,8 +545,69 @@
           },
         },
       };
+      if (chart && chartKind !== "single") { chart.destroy(); chart = null; }
       if (chart) { chart.data = cfg.data; chart.options = cfg.options; chart.update(); }
       else chart = new Chart(document.getElementById("chart"), cfg);
+      chartKind = "single";
+    }
+
+    // Stacked body-composition view: components sum to total weight.
+    // Prefer Fat / Muscle / Other-lean when the scale reports muscle; else Fat / Lean.
+    function renderCompositionChart() {
+      const haveMuscle = VIEW.some(r => r.muscle_mass != null);
+      const rows = VIEW.filter(r => r.weight != null && r.fat_mass != null
+                                     && (!haveMuscle || r.muscle_mass != null));
+      if (!rows.length) return;
+
+      const comps = haveMuscle ? [
+        { label:"Fat mass",    color:"#e07a3f", val: r => r.fat_mass },
+        { label:"Muscle mass", color:"#0f9d8f", val: r => r.muscle_mass },
+        { label:"Other lean",  color:"#9db4c0", val: r => Math.max(0, r.weight - r.fat_mass - r.muscle_mass) },
+      ] : [
+        { label:"Fat mass",  color:"#e07a3f", val: r => r.fat_mass },
+        { label:"Lean mass", color:"#0f9d8f", val: r => r.weight - r.fat_mass },
+      ];
+
+      const lastT = rows[rows.length - 1].timestamp;
+      const fromT = state.range === "all" ? -Infinity : lastT - (+state.range) * 86400;
+      const k = state.unit === "lb" ? KG_TO_LB : 1;
+
+      // Smooth each component over full history (linear, so bands still sum to
+      // the smoothed total), then slice to the selected range.
+      const datasets = comps.map(c => {
+        const series = rows.map(r => ({ t: r.timestamp, v: c.val(r) }));
+        const sm = smoothSeries(series, state.window, state.mode);
+        const data = sm.filter(p => p.t >= fromT).map(p => ({ x: p.t * 1000, y: p.v * k }));
+        return {
+          label: c.label, data, borderColor: c.color, backgroundColor: c.color + "cc",
+          borderWidth: 1.5, pointRadius: 0, tension: .25, fill: true,
+        };
+      });
+
+      const cfg = {
+        type: "line",
+        data: { datasets },
+        options: {
+          responsive:true, maintainAspectRatio:false, interaction:{mode:"index",intersect:false},
+          scales: {
+            x:{ type:"time", grid:{display:false}, ticks:{color:"#6b7785"},
+                ...(state.range !== "all" ? { min: fromT*1000, max: lastT*1000 } : {}) },
+            y:{ stacked:true, ticks:{color:"#6b7785"}, grid:{color:"#eef2f6"},
+                title:{display:true, text:`${state.unit} — stacked height = total weight`, color:"#6b7785"} },
+          },
+          plugins: {
+            legend:{ labels:{usePointStyle:true, color:"#1f2933"} },
+            tooltip:{ callbacks:{
+              label:(c)=>`${c.dataset.label}: ${c.parsed.y.toFixed(1)} ${state.unit}`,
+              footer:(items)=>`Total: ${items.reduce((a,i)=>a+i.parsed.y,0).toFixed(1)} ${state.unit}`,
+            } },
+          },
+        },
+      };
+      if (chart && chartKind !== "composition") { chart.destroy(); chart = null; }
+      if (chart) { chart.data = cfg.data; chart.options = cfg.options; chart.update(); }
+      else chart = new Chart(document.getElementById("chart"), cfg);
+      chartKind = "composition";
     }
 
     function renderAll(){ computeView(); renderCards(); renderAnalytics(); renderGoal(); renderConfidence(); renderCalList(); renderChart(); }
@@ -689,9 +757,14 @@
         RECORDS = b.measurements;
         if (!RECORDS.length) { document.getElementById("chartMsg").textContent = "No measurements found in your Withings account yet."; return; }
         computeView();
-        // Populate the metric dropdown with whatever your scale reports.
+        // Populate the metric dropdown with whatever your scale reports,
+        // plus the stacked composition view when we have weight + fat mass.
         const present = METRICS.filter(m => VIEW.some(r => r[m.key] != null));
-        metricSel.innerHTML = present.map(m => `<option value="${m.key}">${m.label}</option>`).join("");
+        const canCompose = VIEW.some(r => r.weight != null && r.fat_mass != null);
+        const opts = present.map(m => `<option value="${m.key}">${m.label}</option>`);
+        if (canCompose) opts.unshift(`<option value="${COMPOSITION}">Body Composition (stacked)</option>`);
+        metricSel.innerHTML = opts.join("");
+        metricSel.value = state.metric;   // default stays on Weight; composition is opt-in
         document.getElementById("goalUnit").textContent = state.unit;
         setWindow(metricDef(state.metric).win);
         document.getElementById("chartMsg").style.display = "none";

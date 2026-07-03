@@ -55,7 +55,7 @@ app = BUNDLE(
         'LSUIElement': True,
         'CFBundleName': 'Withings Weight Smoother',
         'CFBundleDisplayName': 'Withings Weight Smoother',
-        'CFBundleShortVersionString': '1.0.2',
+        'CFBundleShortVersionString': '1.0.3',
         'NSHighResolutionCapable': True,
     },
 )

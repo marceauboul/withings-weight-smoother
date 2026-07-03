@@ -16,8 +16,11 @@ to trust the latest reading.
 - 📊 **Every metric your scale reports**, each with a raw value, a smoothed
   value, and a 30-day trend. Body-composition metrics are smoothed more heavily
   than weight because they're noisier.
-- 🎚️ **Interactive.** Pick a metric, drag a slider to change the smoothing
-  window (1–60 days), switch *centered* vs *trailing* average, toggle kg / lb.
+- 🧱 **Composition view.** See fat / muscle / lean stacked in one chart (stack
+  height = total weight), or switch back to any single metric on its own.
+- 🎚️ **Interactive.** Pick a metric, choose a time range (1M → 10Y / All),
+  drag a slider to change the smoothing window, switch *centered* / *trailing* /
+  *EMA*, and toggle kg / lb.
 - 🧠 **Analytics.** Fat-vs-lean split of your weight change, weekly rate, goal
   date projection, and a per-reading confidence score.
 - 🧰 **Newbie-friendly.** Download the Mac app, or run from source (Python /
