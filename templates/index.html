@@ -184,6 +184,16 @@
             <select id="metric"></select>
           </div>
           <div class="control">
+            <label>Time range</label>
+            <div class="seg" id="range">
+              <button data-range="30">1M</button>
+              <button data-range="90">3M</button>
+              <button data-range="180">6M</button>
+              <button data-range="365" class="active">1Y</button>
+              <button data-range="all">All</button>
+            </div>
+          </div>
+          <div class="control">
             <label for="window"><span id="windowLabel">Rolling window</span><span class="window-val" id="windowVal">7 days</span></label>
             <input type="range" id="window" min="1" max="60" value="7" step="1" />
           </div>
@@ -232,7 +242,7 @@
     let RECORDS = [];   // raw records straight from the scale
     let VIEW = [];      // records after any Navy calibration is applied
     let chart = null;
-    const state = { window: 7, mode: "centered", unit: "lb", metric: "weight", goalKg: null };
+    const state = { window: 7, mode: "centered", unit: "lb", metric: "weight", goalKg: null, range: "365" };
 
     // ---- helpers -------------------------------------------------------
     // Everything reads from VIEW so the Navy calibration flows through cards,
@@ -482,9 +492,16 @@
     // ---- chart ---------------------------------------------------------
     function renderChart() {
       const m = metricDef(state.metric);
-      const s = seriesFor(state.metric);
-      if (!s.length) return;
-      const smooth = smoothSeries(s, state.window, state.mode);
+      const full = seriesFor(state.metric);
+      if (!full.length) return;
+      // Smooth over the FULL history, then slice to the selected range — so the
+      // line's left edge stays accurate (it sees readings just before the window)
+      // instead of starting cold at the range boundary.
+      const smoothFull = smoothSeries(full, state.window, state.mode);
+      const lastT = full[full.length - 1].t;
+      const fromT = state.range === "all" ? -Infinity : lastT - (+state.range) * 86400;
+      const s = full.filter(p => p.t >= fromT);
+      const smooth = smoothFull.filter(p => p.t >= fromT);
       const u = unitLabel(m.kind);
       const raw = s.map(p => ({ x: p.t*1000, y: conv(p.v, m.kind) }));
       const sm  = smooth.map(p => ({ x: p.t*1000, y: conv(p.v, m.kind) }));
@@ -511,7 +528,8 @@
         options: {
           responsive:true, maintainAspectRatio:false, interaction:{mode:"index",intersect:false},
           scales: {
-            x:{ type:"time", time:{unit:"month"}, grid:{display:false}, ticks:{color:"#6b7785"} },
+            x:{ type:"time", grid:{display:false}, ticks:{color:"#6b7785"},
+                ...(state.range !== "all" ? { min: fromT*1000, max: lastT*1000 } : {}) },
             y:{ ticks:{color:"#6b7785"}, grid:{color:"#eef2f6"}, title:{display:!!u,text:u,color:"#6b7785"} },
           },
           plugins: {
@@ -578,6 +596,7 @@
       [...e.currentTarget.children].forEach(x => x.classList.toggle("active", x===b));
       after();
     }); }
+    wireSeg("range","range", renderChart);
     wireSeg("mode","mode", () => { updateWindowUI(); renderChart(); });
     wireSeg("unit","unit", () => { document.getElementById("goalUnit").textContent = state.unit;
       syncGoalInput(); renderAll(); });
