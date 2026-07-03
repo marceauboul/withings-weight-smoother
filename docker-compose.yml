@@ -1,0 +1,10 @@
+services:
+  withings-weight-smoother:
+    build: .
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    volumes:
+      # Persist your login tokens between restarts so you don't re-authorize.
+      - ./data:/app/data

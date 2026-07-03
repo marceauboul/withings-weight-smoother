@@ -1,0 +1,50 @@
+name: Build macOS app
+
+# Builds the .app and attaches a downloadable .zip to a GitHub Release.
+# Trigger by publishing a Release (or run manually from the Actions tab).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-14   # Apple Silicon (arm64)
+            arch: arm64
+          - runner: macos-13   # Intel (x86_64)
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-desktop.txt
+
+      - name: Build .app
+        run: pyinstaller WithingsWeightSmoother.spec
+
+      - name: Zip the app
+        run: |
+          cd dist
+          zip -r -y "WithingsWeightSmoother-macos-${{ matrix.arch }}.zip" "Withings Weight Smoother.app"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WithingsWeightSmoother-macos-${{ matrix.arch }}
+          path: dist/WithingsWeightSmoother-macos-${{ matrix.arch }}.zip
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/WithingsWeightSmoother-macos-${{ matrix.arch }}.zip

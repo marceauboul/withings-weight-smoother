@@ -1,0 +1,5 @@
+# Extra dependencies needed only to BUILD/RUN the desktop .app.
+# (The plain `python app.py` path only needs requirements.txt.)
+-r requirements.txt
+pyinstaller==6.11.1
+rumps==0.4.0
