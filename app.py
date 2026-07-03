@@ -17,9 +17,31 @@ from demo_data import generate_demo_data
 load_dotenv()
 
 # template_folder is resolved so it works both from source and inside a bundle.
+def _load_or_create_secret_key():
+    """Stable key for signing the session cookie that carries the OAuth `state`.
+
+    Persisted so restarting the app mid-login doesn't invalidate the session
+    cookie (which would surface as an OAuth "state mismatch")."""
+    env = os.environ.get("FLASK_SECRET_KEY")
+    if env:
+        return env
+    path = os.path.join(config.config_dir(), "secret_key")
+    try:
+        if os.path.exists(path):
+            with open(path) as f:
+                key = f.read().strip()
+                if key:
+                    return key
+        key = secrets.token_hex(32)
+        with open(path, "w") as f:
+            f.write(key)
+        return key
+    except OSError:
+        return secrets.token_hex(32)  # fall back to an in-memory key
+
+
 app = Flask(__name__, template_folder=config.resource_path("templates"))
-# Used to sign the session cookie that carries the OAuth `state` value.
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", secrets.token_hex(16))
+app.secret_key = _load_or_create_secret_key()
 
 # Set WITHINGS_DEMO=1 to explore the dashboard with synthetic data (no account).
 DEMO = os.environ.get("WITHINGS_DEMO") == "1"

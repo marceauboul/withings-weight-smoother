@@ -15,7 +15,10 @@ import time
 import webbrowser
 
 PORT = int(os.environ.get("PORT", 8080))
-URL = f"http://127.0.0.1:{PORT}"
+# Use "localhost" (not 127.0.0.1) so the browser host matches the OAuth
+# redirect_uri (http://localhost:8080/callback). They are different cookie
+# hosts, and a mismatch drops the session cookie -> OAuth "state mismatch".
+URL = f"http://localhost:{PORT}"
 
 
 def _serve():
