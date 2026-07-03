@@ -7,9 +7,14 @@ on:
     types: [published]
   workflow_dispatch:
 
+# Needed so the build can upload .zip assets to the Release.
+permissions:
+  contents: write
+
 jobs:
   build:
     strategy:
+      fail-fast: false   # one arch failing shouldn't cancel the other
       matrix:
         include:
           - runner: macos-14   # Apple Silicon (arm64)
